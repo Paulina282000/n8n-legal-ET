@@ -1,0 +1,188 @@
+{
+  "name": "Flujo MVP – WA → Precalificación → Sheets/Trello → Agenda → Recordatorios",
+  "nodes": [
+    {
+      "parameters": {
+        "path": "webhook",
+        "methods": [
+          "POST"
+        ]
+      },
+      "id": "Webhook_Entrada",
+      "name": "Webhook (WhatsApp)",
+      "type": "n8n-nodes-base.webhook"
+    },
+    {
+      "parameters": {
+        "functionCode": "// Normaliza payload entrante (nombre, telefono, mensaje)\nreturn items.map(i=>{\n  const body = i.json.body || i.json;\n  return { json: {\n    nombre: body.nombre || '', dni: body.dni || '', telefono: body.telefono || '',\n    mensaje: body.mensaje || '', origen: 'WA'\n  }};\n});"
+      },
+      "name": "Function – Normalizar",
+      "type": "n8n-nodes-base.function"
+    },
+    {
+      "parameters": {
+        "sheetId": "<REEMPLAZAR>",
+        "range": "Casos_MVP!A:Z"
+      },
+      "name": "Google Sheets – Append",
+      "type": "n8n-nodes-base.googleSheets"
+    },
+    {
+      "parameters": {
+        "resource": "card",
+        "operation": "create",
+        "idList": "<ID_LISTA_NUEVOS>",
+        "name": "{{ $json.nombre || 'Nuevo caso' }}"
+      },
+      "name": "Trello – Crear tarjeta",
+      "type": "n8n-nodes-base.trello"
+    },
+    {
+      "parameters": {
+        "resource": "event",
+        "operation": "create",
+        "calendarId": "<REEMPLAZAR>",
+        "start": "={{$now.plus({ hours: 48 }).toISO()}}",
+        "end": "={{$now.plus({ hours: 49 }).toISO()}}",
+        "summary": "Cita inicial – {{ $json.nombre }}"
+      },
+      "name": "Google Calendar – Crear cita",
+      "type": "n8n-nodes-base.googleCalendar"
+    },
+    {
+      "parameters": {
+        "url": "https://graph.facebook.com/v21.0/<PHONE_NUMBER_ID>/messages",
+        "options": {
+          "bodyContentType": "json"
+        },
+        "jsonParameters": true,
+        "authentication": "none",
+        "bodyParametersJson": "={ messaging_product: 'whatsapp', to: $json.telefono, type: 'text', text: { body: '¡Gracias! Tu cita quedó agendada. Te recordaremos 24 h y 3 h antes.' } }"
+      },
+      "name": "HTTP – Confirmación WA",
+      "type": "n8n-nodes-base.httpRequest"
+    },
+    {
+      "parameters": {
+        "amount": 24,
+        "unit": "hours"
+      },
+      "name": "Wait – 24h",
+      "type": "n8n-nodes-base.wait"
+    },
+    {
+      "parameters": {
+        "url": "https://graph.facebook.com/v21.0/<PHONE_NUMBER_ID>/messages",
+        "options": {
+          "bodyContentType": "json"
+        },
+        "jsonParameters": true,
+        "authentication": "none",
+        "bodyParametersJson": "={ messaging_product: 'whatsapp', to: $json.telefono, type: 'text', text: { body: 'Recordatorio: tenés turno mañana. Cualquier cambio, avisanos por acá.' } }"
+      },
+      "name": "HTTP – Recordatorio 24h",
+      "type": "n8n-nodes-base.httpRequest"
+    },
+    {
+      "parameters": {
+        "amount": 21,
+        "unit": "hours"
+      },
+      "name": "Wait – 21h",
+      "type": "n8n-nodes-base.wait"
+    },
+    {
+      "parameters": {
+        "url": "https://graph.facebook.com/v21.0/<PHONE_NUMBER_ID>/messages",
+        "options": {
+          "bodyContentType": "json"
+        },
+        "jsonParameters": true,
+        "authentication": "none",
+        "bodyParametersJson": "={ messaging_product: 'whatsapp', to: $json.telefono, type: 'text', text: { body: 'Recordatorio: tu turno es en 3 horas. Te esperamos en el estudio.' } }"
+      },
+      "name": "HTTP – Recordatorio 3h",
+      "type": "n8n-nodes-base.httpRequest"
+    }
+  ],
+  "connections": {
+    "Webhook (WhatsApp)": {
+      "main": [
+        [
+          {
+            "node": "Function – Normalizar",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Function – Normalizar": {
+      "main": [
+        [
+          {
+            "node": "Google Sheets – Append",
+            "type": "main"
+          },
+          {
+            "node": "Trello – Crear tarjeta",
+            "type": "main"
+          },
+          {
+            "node": "Google Calendar – Crear cita",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Google Calendar – Crear cita": {
+      "main": [
+        [
+          {
+            "node": "HTTP – Confirmación WA",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "HTTP – Confirmación WA": {
+      "main": [
+        [
+          {
+            "node": "Wait – 24h",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Wait – 24h": {
+      "main": [
+        [
+          {
+            "node": "HTTP – Recordatorio 24h",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "HTTP – Recordatorio 24h": {
+      "main": [
+        [
+          {
+            "node": "Wait – 21h",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Wait – 21h": {
+      "main": [
+        [
+          {
+            "node": "HTTP – Recordatorio 3h",
+            "type": "main"
+          }
+        ]
+      ]
+    }
+  }
+}
